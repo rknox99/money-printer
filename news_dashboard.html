@@ -226,7 +226,6 @@ async function load() {
   const s = document.createElement("script"); s.id = "data"; s.src = "news_dashboard_data.js?t=" + Date.now();
   s.onload = () => { if (window.__NEWS_DATA__) render(window.__NEWS_DATA__); }; s.onerror = () => { $("#gen").textContent = "no data file"; }; document.body.appendChild(s);
 }
-if ("serviceWorker" in navigator && location.protocol !== "file:") { navigator.serviceWorker.register("news_sw.js").catch(() => {}); }
 load(); setInterval(load, location.protocol === "file:" ? 15000 : 30000); window.addEventListener("resize", () => { if (window.__NEWS_DATA__) render(window.__NEWS_DATA__); });
 </script>
 </body>
