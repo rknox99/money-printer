@@ -194,7 +194,7 @@ function render(D) {
   table($("#book"), [
     {h:"symbol", f:r => `<b>${r.symbol}</b> ${r.hard_fill ? '<span class="tag hard">hard fill</span>' : ""}${r.exit_pending ? `<span class="tag">${r.exit_pending}</span>` : ""}`},
     {h:"shares", num:1, f:r => fmt(r.shares)}, {h:"entry", num:1, f:r => fmt(r.entry_px, 3)}, {h:"vs 09:35", num:1, f:r => pct(r.slip_pct), cls:r => cls(r.slip_pct)},
-    {h:"mark", num:1, f:r => fmt(r.mark, 3)}, {h:"unreal %", num:1, f:r => pct(r.unreal_pct), cls:r => cls(r.unreal_pct)}, {h:"unreal $", num:1, f:r => usd(r.unreal_usd), cls:r => cls(r.unreal_usd)},
+    {h:"mark", num:1, f:r => fmt(r.mark, 3) + (r.mark_src && r.mark_src !== "stream" ? ` <span class="small">${r.mark_src}</span>` : "")}, {h:"unreal %", num:1, f:r => pct(r.unreal_pct), cls:r => cls(r.unreal_pct)}, {h:"unreal $", num:1, f:r => usd(r.unreal_usd), cls:r => cls(r.unreal_usd)},
     {h:"mag", num:1, f:r => fmt(r.mag, 2)}, {h:"group", f:r => esc((r.range_group || "").slice(0, 1))}], st.positions, st.present ? "flat" : "no engine state today");
   $("#pending").textContent = (st.pending || []).length ? "pending entries: " + st.pending.map(p => `${p.symbol} ${p.filled_sh || 0}/${p.want_sh || "?"} @ ${p.limit ?? "—"}`).join(", ") : "";
   table($("#blot"), [{h:"symbol", f:r => `<b>${r.symbol}</b>`}, {h:"size", num:1, f:r => "$" + fmt(r.size_usd)}, {h:"entry", num:1, f:r => fmt(r.entry_px, 3)}, {h:"exit", num:1, f:r => fmt(r.exit_px, 3)}, {h:"kind", f:r => esc(r.exit_kind)}, {h:"ret", num:1, f:r => pct(r.ret_pct), cls:r => cls(r.ret_pct)}, {h:"P&L", num:1, f:r => usd(r.pnl_usd), cls:r => cls(r.pnl_usd)}], bl.today, "no closed trades yet today");
