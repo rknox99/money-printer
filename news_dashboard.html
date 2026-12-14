@@ -41,6 +41,9 @@
   .legend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:5px; vertical-align:-1px; }
   .small { font-size:12px; color:var(--text2); }
   .wrap { max-width:100%; overflow-x:auto; }
+  #win span { cursor:pointer; } #win span.on { color:var(--s1); font-weight:700; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; }
+  .stale { border-color:var(--bad); color:var(--bad); }
 </style>
 </head>
 <body>
@@ -51,7 +54,8 @@
   <span class="chip" id="nlv">NLV —</span>
   <span class="chip" id="date">—</span>
   <span id="checks"></span>
-  <span class="chip" id="gen" style="margin-left:auto">updated —</span>
+  <span class="chip" id="win" style="margin-left:auto"><span data-w="5">5D</span> · <span data-w="10">10D</span> · <span data-w="30">30D</span> · <span data-w="0">ALL</span></span>
+  <span class="chip" id="gen">updated —</span>
 </header>
 <main>
   <section>
@@ -86,7 +90,12 @@
   </section>
   <section class="span6">
     <h2>Decisions — today</h2>
+    <div class="chips" id="decchips"></div>
     <div class="wrap"><table id="dec"></table></div>
+  </section>
+  <section class="span6">
+    <h2>Exits by kind (all days)</h2>
+    <div class="wrap"><table id="kinds"></table></div>
   </section>
   <section class="span6">
     <h2>Engine console</h2>
@@ -104,6 +113,10 @@
 <div class="tip" id="tip"></div>
 <script>
 const $ = s => document.querySelector(s); const tip = $("#tip");
+let WIN = 10; try { const w0 = localStorage.getItem("newswin"); if (w0 != null) WIN = parseInt(w0, 10); } catch (e) {}
+function setWin(w) { WIN = w; try { localStorage.setItem("newswin", String(w)); } catch (e) {} document.querySelectorAll("#win span").forEach(el => el.className = parseInt(el.dataset.w, 10) === WIN ? "on" : ""); if (window.__NEWS_DATA__) render(window.__NEWS_DATA__); }
+document.querySelectorAll("#win span").forEach(el => el.onclick = () => setWin(parseInt(el.dataset.w, 10)));
+const winDays = days => (WIN ? (days || []).slice(-WIN) : (days || []));
 const fmt = (v, d=0) => (v == null || isNaN(v)) ? "—" : Number(v).toLocaleString(undefined, {minimumFractionDigits:d, maximumFractionDigits:d});
 const usd = v => (v == null || isNaN(v)) ? "—" : (v < 0 ? "−$" : "+$") + fmt(Math.abs(v));
 const pct = (v, d=2) => (v == null || isNaN(v)) ? "—" : (v >= 0 ? "+" : "") + Number(v).toFixed(d) + "%";
@@ -148,7 +161,10 @@ function lineChart(el, days) {
 }
 function render(D) {
   const cfg = D.config || {}, st = D.state || {}, bl = D.blotter || {}, cp = D.candidates || {}, T = D.totals || {};
-  $("#mode").textContent = cfg.mode || "?"; $("#mode").className = "mode " + (cfg.mode || ""); $("#cash").textContent = "cash $" + fmt(cfg.cash); $("#nlv").textContent = "NLV " + (D.nlv == null ? "—" : "$" + fmt(D.nlv)); $("#date").textContent = D.date; $("#gen").textContent = "updated " + D.generated_at;
+  $("#mode").textContent = cfg.mode || "?"; $("#mode").className = "mode " + (cfg.mode || ""); $("#cash").textContent = "cash $" + fmt(cfg.cash); $("#nlv").textContent = "NLV " + (D.nlv == null ? "—" : "$" + fmt(D.nlv)); $("#date").textContent = D.date;
+  let age = null; try { age = (Date.now() - new Date(String(D.generated_at).replace(" ", "T"))) / 60000; } catch (e) {}
+  $("#gen").textContent = "updated " + D.generated_at + (age == null ? "" : ` (${age < 1 ? "<1" : Math.round(age)}m ago)`); $("#gen").className = "chip" + (age != null && age > 4 ? " stale" : "");
+  document.querySelectorAll("#win span").forEach(el => el.className = parseInt(el.dataset.w, 10) === WIN ? "on" : "");
   $("#checks").innerHTML = (D.component_checks || []).map(c => `<span class="chip ${c.ok ? "ok" : "bad"}" title="${esc(c.detail)}"><span class="dot"></span>${esc(c.name)}: ${esc(c.detail)}</span>`).join(" ");
   const tiles = [
     ["realized today", usd(st.realized), cls(st.realized), `${(bl.today || []).length} closed`],
@@ -176,8 +192,10 @@ function render(D) {
     {h:"live $", num:1, f:r => fmt(r.size_live)}, {h:"V0", num:1, f:r => fmt(r.size_V0)}, {h:"V4", num:1, f:r => fmt(r.size_V4)}, {h:"V8", num:1, f:r => fmt(r.size_V8)},
     {h:"short check", f:r => `<span class="tag ${String(r.whatif).startsWith("no_short") ? "no" : ""}">${esc(r.whatif)}</span>`},
     {h:"news", f:r => `${esc(r.headline)}<br><span class="small">${esc(r.reason)}</span>`}], cp.rows, cp.present ? "no mag-line or dir-line names today" : "waiting for the 09:35 job");
-  barChart($("#chart_daily"), D.days || []); lineChart($("#chart_cum"), D.days || []);
-  table($("#days"), [{h:"date", f:r => r.date}, {h:"cands", num:1, f:r => fmt(r.n_candidates)}, {h:"V9", num:1, f:r => fmt(r.n_V9)}, {h:"orders", num:1, f:r => fmt(r.n_orders)}, {h:"live n", num:1, f:r => fmt(r.n_live)}, {h:"unfilled", num:1, f:r => fmt(r.unfilled)}, {h:"live P&L", num:1, f:r => usd(r.live_pnl), cls:r => cls(r.live_pnl)}, {h:"V9 shadow", num:1, f:r => usd(r.shadow_V9), cls:r => cls(r.shadow_V9)}, {h:"V0", num:1, f:r => usd(r.shadow_V0), cls:r => cls(r.shadow_V0)}, {h:"fill vs VWAP", num:1, f:r => r.fill_vs_vwap_mean == null ? "—" : pct(r.fill_vs_vwap_mean * 100), cls:r => cls(r.fill_vs_vwap_mean)}], (D.days || []).slice().reverse(), "no reconciled days yet");
+  barChart($("#chart_daily"), winDays(D.days)); lineChart($("#chart_cum"), winDays(D.days));
+  table($("#days"), [{h:"date", f:r => r.date}, {h:"cands", num:1, f:r => fmt(r.n_candidates)}, {h:"V9", num:1, f:r => fmt(r.n_V9)}, {h:"orders", num:1, f:r => fmt(r.n_orders)}, {h:"live n", num:1, f:r => fmt(r.n_live)}, {h:"unfilled", num:1, f:r => fmt(r.unfilled)}, {h:"live P&L", num:1, f:r => usd(r.live_pnl), cls:r => cls(r.live_pnl)}, {h:"V9 shadow", num:1, f:r => usd(r.shadow_V9), cls:r => cls(r.shadow_V9)}, {h:"V0", num:1, f:r => usd(r.shadow_V0), cls:r => cls(r.shadow_V0)}, {h:"fill vs VWAP", num:1, f:r => r.fill_vs_vwap_mean == null ? "—" : pct(r.fill_vs_vwap_mean * 100), cls:r => cls(r.fill_vs_vwap_mean)}], winDays(D.days).slice().reverse(), "no reconciled days yet");
+  const dc = D.decision_counts || {}; $("#decchips").innerHTML = Object.keys(dc).map(k => `<span class="tag ${/FILL|CANDIDATE/.test(k) ? "v9" : (/FAIL|DENIED|WARN/.test(k) ? "no" : "")}">${esc(k)} <b>${dc[k]}</b></span>`).join("");
+  table($("#kinds"), [{h:"exit kind", f:r => esc(r.k)}, {h:"n", num:1, f:r => fmt(r.n)}, {h:"avg ret", num:1, f:r => pct(r.avg_ret), cls:r => cls(r.avg_ret)}, {h:"$", num:1, f:r => usd(r.usd), cls:r => cls(r.usd)}], Object.entries(bl.by_kind || {}).map(([k, v]) => ({k, ...v})), "no closed trades yet");
   table($("#dec"), [{h:"time", f:r => esc(String(r.logged).slice(11))}, {h:"kind", f:r => esc(r.kind)}, {h:"symbol", f:r => esc(r.symbol)}, {h:"note", f:r => esc(r.note)}], D.decisions_tail, "no decisions yet today");
   $("#console").textContent = (D.console_tail || []).join("\n") || "—"; $("#sched").textContent = (D.scheduler_tail || []).join("\n") || "—";
   table($("#ledger"), [{h:"date", f:r => r.date}, {h:"symbol", f:r => `<b>${r.symbol}</b>`}, {h:"cap", f:r => esc(r.cap_bucket)}, {h:"lines", f:r => (r.V9 ? '<span class="tag v9">V9</span>' : "") + (r.mag_line ? '<span class="tag">mag</span>' : "") + (r.hard_fill ? '<span class="tag hard">hard</span>' : "")}, {h:"check", f:r => esc(r.whatif)}, {h:"live $", num:1, f:r => fmt(r.size_live)},
