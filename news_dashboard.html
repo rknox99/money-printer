@@ -49,6 +49,10 @@
   #win span { cursor:pointer; } #win span.on { color:var(--s1); font-weight:700; }
   .chips { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; }
   .stale { border-color:var(--bad); color:var(--bad); }
+  .hero { display:flex; flex-wrap:wrap; gap:24px; align-items:flex-end; }
+  .hero .big { font-size:40px; font-weight:700; font-variant-numeric: tabular-nums; line-height:1; }
+  .hero .k { font-size:11px; color:var(--text2); text-transform:uppercase; letter-spacing:.04em; }
+  .hero .mid { font-size:22px; font-weight:600; font-variant-numeric: tabular-nums; }
   @media (max-width: 760px) {
     header { padding:10px 12px; gap:8px; } header h1 { font-size:16px; width:100%; }
     main { padding:10px 12px 30px; gap:10px; }
@@ -72,6 +76,18 @@
   <span class="chip" id="gen">updated —</span>
 </header>
 <main>
+  <section id="acct_sec">
+    <h2>Account</h2>
+    <div class="hero" id="hero"></div>
+  </section>
+  <section class="span6">
+    <h2>Account value today ($)</h2>
+    <div id="chart_nlv"></div>
+  </section>
+  <section class="span6">
+    <h2>News book today: realized + open ($)</h2>
+    <div id="chart_eq"></div>
+  </section>
   <section>
     <h2>Today</h2>
     <div class="tiles" id="tiles"></div>
@@ -88,6 +104,10 @@
   <section>
     <h2>09:35 candidates — the lines, the sizes, the short check</h2>
     <div class="wrap"><table id="cands"></table></div>
+  </section>
+  <section>
+    <h2>Portfolio — every broker position (NEWS = this engine's shorts)</h2>
+    <div class="wrap"><table id="port"></table></div>
   </section>
   <section class="span6">
     <h2>Daily P&amp;L, live ($)</h2>
@@ -173,6 +193,19 @@ function lineChart(el, days) {
     showTip(e, `<b>${d[i].date}</b><br>` + series.map(([n, k], j) => `${n}: ${usd(cum[j][i])} (day ${usd(d[i][k])})`).join("<br>")); });
   hv.addEventListener("mouseleave", () => { xh.style.display = "none"; hideTip(); });
 }
+function seriesChart(el, pts, fmtv) {
+  const W = el.clientWidth || 600, H = 200, m = {t:10, r:10, b:24, l:60}; const d = (pts || []).filter(p => p.v != null);
+  if (d.length < 2) { el.innerHTML = '<div class="small">no readings yet today</div>'; return; }
+  const vs = d.map(p => p.v); const lo = Math.min(...vs), hi = Math.max(...vs); const pad = (hi - lo) * 0.08 || 1; const y = v => m.t + (hi + pad - v) / ((hi - lo + 2 * pad) || 1) * (H - m.t - m.b); const xs = i => m.l + i / (d.length - 1) * (W - m.l - m.r);
+  let s = `<svg width="${W}" height="${H}">`;
+  for (let i = 0; i <= 3; i++) { const v = lo - pad + (hi - lo + 2 * pad) * i / 3; s += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${m.l - 6}" y="${y(v) + 4}" text-anchor="end">${fmtv(v)}</text>`; }
+  const up = d[d.length - 1].v >= d[0].v; s += `<path d="${d.map((p, i) => (i ? "L" : "M") + xs(i) + " " + y(p.v)).join(" ")}" fill="none" stroke="${up ? "var(--good)" : "var(--bad)"}" stroke-width="2"/>`;
+  d.forEach((p, i) => { if (i % Math.ceil(d.length / 7) === 0 || i === d.length - 1) s += `<text x="${xs(i)}" y="${H - 6}" text-anchor="middle">${p.t}</text>`; });
+  s += `<rect x="${m.l}" y="${m.t}" width="${W - m.l - m.r}" height="${H - m.t - m.b}" fill="transparent" class="hv"/><line class="xh" x1="0" x2="0" y1="${m.t}" y2="${H - m.b}" stroke="var(--text2)" stroke-dasharray="3 3" style="display:none"/></svg>`;
+  el.innerHTML = s; const hv = el.querySelector(".hv"), xh = el.querySelector(".xh");
+  hv.addEventListener("mousemove", e => { const r = el.getBoundingClientRect(); let i = Math.round((e.clientX - r.left - m.l) / ((W - m.l - m.r) / (d.length - 1))); i = Math.max(0, Math.min(d.length - 1, i)); xh.setAttribute("x1", xs(i)); xh.setAttribute("x2", xs(i)); xh.style.display = ""; showTip(e, `<b>${d[i].t}</b><br>${fmtv(d[i].v)}`); });
+  hv.addEventListener("mouseleave", () => { xh.style.display = "none"; hideTip(); });
+}
 function render(D) {
   const cfg = D.config || {}, st = D.state || {}, bl = D.blotter || {}, cp = D.candidates || {}, T = D.totals || {};
   $("#mode").textContent = cfg.mode || "?"; $("#mode").className = "mode " + (cfg.mode || ""); $("#cash").textContent = "cash $" + fmt(cfg.cash); $("#nlv").textContent = "NLV " + (D.nlv == null ? "—" : "$" + fmt(D.nlv)); $("#date").textContent = D.date;
@@ -180,6 +213,17 @@ function render(D) {
   $("#gen").textContent = "updated " + D.generated_at + (age == null ? "" : ` (${age < 1 ? "<1" : Math.round(age)}m ago)`); $("#gen").className = "chip" + (age != null && age > 4 ? " stale" : "");
   document.querySelectorAll("#win span").forEach(el => el.className = parseInt(el.dataset.w, 10) === WIN ? "on" : "");
   $("#checks").innerHTML = (D.component_checks || []).map(c => `<span class="chip ${c.ok ? "ok" : "bad"}" title="${esc(c.detail)}"><span class="dot"></span>${esc(c.name)}: ${esc(c.detail)}</span>`).join(" ");
+  const A = D.account;
+  if (A) {
+    const sg = A.since || {}; const eq = (D.equity_today || []); const last = eq.length ? eq[eq.length - 1].v : null;
+    $("#hero").innerHTML = `<div><div class="k">net liquidation</div><div class="big">$${fmt(A.net_liq)}</div><div class="small">cash $${fmt(A.cash)} · ${(A.positions || []).length} positions, $${fmt(A.gross)} gross · open P&amp;L <span class="${cls(A.unreal)}">${usd(A.unreal)}</span></div></div>` +
+      `<div><div class="k">since go-live ${esc((sg.cutover || "").slice(5))}</div><div class="mid ${cls(sg.account_pnl)}">${usd(sg.account_pnl)} <span class="small">${sg.account_pnl_pct == null ? "" : pct(sg.account_pnl_pct)}</span></div><div class="small">NLV ${fmt(sg.baseline_nlv)} → ${fmt(A.net_liq)} · fills, fees, slippage, open marks</div></div>` +
+      `<div><div class="k">news book today</div><div class="mid ${cls(last)}">${usd(last)}</div><div class="small">realized ${usd(st.realized)} · open ${usd(st.unreal_usd)}</div></div>` +
+      `<div><div class="k">stock engine</div><div class="mid ${cls(A.stock_realized)}">${usd(A.stock_realized)}</div><div class="small">${esc(A.stock_mode || "?")} · ${A.stock_open || 0} open</div></div>`;
+    seriesChart($("#chart_nlv"), A.series_1d, v => "$" + fmt(v));
+    table($("#port"), [{h:"symbol", f:r => `<b>${r.symbol}</b>`}, {h:"leg", f:r => `<span class="tag ${r.leg === "NEWS" ? "v9" : ""}">${esc(r.leg)}</span>`}, {h:"side", f:r => esc(r.side)}, {h:"shares", num:1, f:r => fmt(r.shares)}, {h:"avg", num:1, f:r => fmt(r.avg_cost, 3)}, {h:"mark", num:1, f:r => fmt(r.mkt_price, 3)}, {h:"value", num:1, f:r => "$" + fmt(r.value)}, {h:"unreal %", num:1, f:r => pct(r.unreal_pct), cls:r => cls(r.unreal_pct)}, {h:"unreal $", num:1, f:r => usd(r.unreal_usd), cls:r => cls(r.unreal_usd)}], A.positions, "no broker positions");
+  } else { $("#hero").innerHTML = '<div class="small">account data arrives from the combined writer (dashboard_writer.py)</div>'; $("#chart_nlv").innerHTML = ""; table($("#port"), [], [], "—"); }
+  seriesChart($("#chart_eq"), D.equity_today || [], v => usd(v));
   const tiles = [
     ["realized today", usd(st.realized), cls(st.realized), `${(bl.today || []).length} closed`],
     ["unrealized (open)", usd(st.unreal_usd), cls(st.unreal_usd), `${(st.positions || []).length} open · $${fmt(st.gross_open)} short`],
