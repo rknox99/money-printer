@@ -2,8 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>News Engine — desktop</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>News Engine</title>
+<link rel="manifest" href="news_manifest.json">
+<meta name="theme-color" content="#191919">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <style>
   :root { color-scheme: light; --bg:#f4f5f7; --surface:#ffffff; --line:#e3e5e8; --text:#191919; --text2:#666666; --s1:#257de0; --s2:#f47230; --s3:#00b894; --good:#008a17; --bad:#ec4647; --warn:#f2a600; --muted:#c9ccd1; }
   @media (prefers-color-scheme: dark) { :root { color-scheme: dark; --bg:#111214; --surface:#191919; --line:#2a2c30; --text:#efefef; --text2:#9c9c9c; --s1:#338ced; --s2:#e76624; --s3:#00a888; --good:#0aac23; --bad:#eb6263; --warn:#d28e05; --muted:#3a3d42; } }
@@ -44,6 +49,15 @@
   #win span { cursor:pointer; } #win span.on { color:var(--s1); font-weight:700; }
   .chips { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; }
   .stale { border-color:var(--bad); color:var(--bad); }
+  @media (max-width: 760px) {
+    header { padding:10px 12px; gap:8px; } header h1 { font-size:16px; width:100%; }
+    main { padding:10px 12px 30px; gap:10px; }
+    section, .span6, .span4, .span8 { grid-column: span 12; padding:10px 12px; }
+    .tiles { grid-template-columns: 1fr 1fr; gap:8px; } .tile .v { font-size:19px; }
+    table { font-size:11.5px; } td, th { padding:4px 6px; }
+    .mono { max-height:180px; font-size:11px; }
+    #win { margin-left:0; }
+  }
 </style>
 </head>
 <body>
@@ -202,12 +216,18 @@ function render(D) {
     {h:"entry", num:1, f:r => fmt(r.live_entry_px, 3)}, {h:"VWAP", num:1, f:r => fmt(r.entry_0936_vwap, 3)}, {h:"fill vs", num:1, f:r => r.live_fill_vs_vwap == null ? "—" : pct(r.live_fill_vs_vwap * 100), cls:r => cls(r.live_fill_vs_vwap)}, {h:"exit", num:1, f:r => fmt(r.live_exit_px, 3)}, {h:"exit VWAP", num:1, f:r => fmt(r.exit_1545_vwap, 3)},
     {h:"live ret", num:1, f:r => pct(r.live_ret_pct), cls:r => cls(r.live_ret_pct)}, {h:"live P&L", num:1, f:r => usd(r.live_pnl), cls:r => cls(r.live_pnl)}, {h:"research net", num:1, f:r => r.short_net_after_cost == null ? "—" : pct(r.short_net_after_cost * 100), cls:r => cls(r.short_net_after_cost)}], D.ledger_tail, "no ledger rows yet");
 }
-function load() {
+const RAW_URL = "https://raw.githubusercontent.com/rknox99/money-printer/main/news_dashboard_data.json";   // fresher than GitHub Pages' cache; falls back to the local .js twin (file:// or Pages)
+function fetchT(url, ms) { const ac = new AbortController(); const t = setTimeout(() => ac.abort(), ms); return fetch(url, { cache: "no-store", signal: ac.signal }).finally(() => clearTimeout(t)); }
+async function load() {
+  if (location.protocol !== "file:") {
+    try { const r = await fetchT(RAW_URL + "?t=" + Date.now(), 4000); if (r.ok) { const d = await r.json(); window.__NEWS_DATA__ = d; render(d); return; } } catch (e) {}
+  }
   const old = document.getElementById("data"); if (old) old.remove();
   const s = document.createElement("script"); s.id = "data"; s.src = "news_dashboard_data.js?t=" + Date.now();
   s.onload = () => { if (window.__NEWS_DATA__) render(window.__NEWS_DATA__); }; s.onerror = () => { $("#gen").textContent = "no data file"; }; document.body.appendChild(s);
 }
-load(); setInterval(load, 15000); window.addEventListener("resize", () => { if (window.__NEWS_DATA__) render(window.__NEWS_DATA__); });
+if ("serviceWorker" in navigator && location.protocol !== "file:") { navigator.serviceWorker.register("news_sw.js").catch(() => {}); }
+load(); setInterval(load, location.protocol === "file:" ? 15000 : 30000); window.addEventListener("resize", () => { if (window.__NEWS_DATA__) render(window.__NEWS_DATA__); });
 </script>
 </body>
 </html>
