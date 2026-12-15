@@ -228,7 +228,7 @@ function render(D) {
     ["realized today", usd(st.realized), cls(st.realized), `${(bl.today || []).length} closed`],
     ["unrealized (open)", usd(st.unreal_usd), cls(st.unreal_usd), `${(st.positions || []).length} open · $${fmt(st.gross_open)} short`],
     ["orders today", fmt(st.n_orders), "", `${(st.pending || []).length} pending · borrow denied ${(st.borrow_denied || []).length}`],
-    ["candidates", cp.present ? `${cp.n_mag_line} / ${cp.n_v9}` : "—", "", cp.present ? `mag line / V9 of ${cp.n_down} Haiku-down · ${cp.written}` : "waiting for 09:35"],
+    ["candidates", cp.present ? `${cp.n_mag_line} / ${cp.n_v9}` : "—", "", cp.present ? `mag line / V9 · scored ${cp.n_down} of ${cp.n_haiku_down ?? "?"} Haiku-down` + (cp.coverage && Object.keys(cp.coverage).length ? " · not scored: " + Object.entries(cp.coverage).map(([k, v]) => `${v} ${k}`).join(", ") : "") + ` · ${cp.written}` : "waiting for 09:35"],
     ["live since launch", usd(T.live_pnl), cls(T.live_pnl), `${T.days || 0} days · ${T.days_up || 0} up · worst ${usd(T.worst_day)}`],
     ["V9 shadow", usd(T.shadow_V9), cls(T.shadow_V9), `V0 ${usd(T.shadow_V0)} · V4 ${usd(T.shadow_V4)} · V8 ${usd(T.shadow_V8)}`],
     ["fill vs VWAP", T.fill_vs_vwap_mean == null ? "—" : pct(T.fill_vs_vwap_mean, 2), cls(T.fill_vs_vwap_mean), `hard-fill names ${T.fill_vs_vwap_hard == null ? "—" : pct(T.fill_vs_vwap_hard, 2)} · − = worse`],
