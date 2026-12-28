@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>News Engine</title>
+<title>Paired Book</title>
 <link rel="manifest" href="news_manifest.json">
 <meta name="theme-color" content="#191919">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -66,9 +66,10 @@
 </head>
 <body>
 <header>
-  <h1>News Engine</h1>
+  <h1>Paired Book</h1>
   <span id="mode" class="mode">—</span>
-  <span class="chip" id="cash">cash —</span>
+  <span class="chip" id="cash">short —</span>
+  <span class="chip" id="lcash">long —</span>
   <span class="chip" id="nlv">NLV —</span>
   <span class="chip" id="date">—</span>
   <span id="checks"></span>
@@ -85,7 +86,7 @@
     <div id="chart_nlv"></div>
   </section>
   <section class="span6">
-    <h2>News book today: realized + open ($)</h2>
+    <h2>Short book today: realized + open ($)</h2>
     <div id="chart_eq"></div>
   </section>
   <section>
@@ -93,20 +94,26 @@
     <div class="tiles" id="tiles"></div>
   </section>
   <section class="span6">
-    <h2>Open book (live marks from the stream)</h2>
+    <h2>Short book (live marks from the stream)</h2>
     <div class="wrap"><table id="book"></table></div>
     <div id="pending" class="small" style="margin-top:8px"></div>
   </section>
   <section class="span6">
-    <h2>Blotter — today</h2>
+    <h2>Short blotter — today</h2>
     <div class="wrap"><table id="blot"></table></div>
   </section>
   <section>
-    <h2>09:35 candidates — the lines, the sizes, the short check</h2>
+    <h2>Long A — large-cap beat-and-raise: limit-on-open, market-on-close</h2>
+    <div class="wrap"><table id="longbook"></table></div>
+    <div id="longnote" class="small" style="margin-top:8px"></div>
+  </section>
+  <section>
+    <h2>09:35 candidates — micro caps, two of three readers down, the exclusion, the sizes, the short check</h2>
+    <div class="chips" id="candchips"></div>
     <div class="wrap"><table id="cands"></table></div>
   </section>
   <section>
-    <h2>Portfolio — every broker position (NEWS = this engine's shorts)</h2>
+    <h2>Portfolio — every broker position (NEWS = the short sleeve, NEWS-L = the long sleeve)</h2>
     <div class="wrap"><table id="port"></table></div>
   </section>
   <section class="span6">
@@ -114,8 +121,8 @@
     <div id="chart_daily"></div>
   </section>
   <section class="span6">
-    <h2>Cumulative since launch ($): live vs the shadows at the research prices</h2>
-    <div class="legend"><span><i style="background:var(--s1)"></i>live</span><span><i style="background:var(--s2)"></i>V9 shadow (same selection, research prices)</span><span><i style="background:var(--s3)"></i>V0 shadow (plain mag line)</span></div>
+    <h2>Cumulative since launch ($): short sleeve live vs the research expectation</h2>
+    <div class="legend"><span><i style="background:var(--s1)"></i>short sleeve live</span><span><i style="background:var(--s2)"></i>research $108/day</span></div>
     <div id="chart_cum"></div>
   </section>
   <section class="span6">
@@ -140,7 +147,7 @@
     <div class="mono" id="sched"></div>
   </section>
   <section>
-    <h2>Ledger tail — every candidate, live fill vs the research VWAP</h2>
+    <h2>Ledger tail — every short order, live fill vs the 09:36 VWAP</h2>
     <div class="wrap"><table id="ledger"></table></div>
   </section>
 </main>
@@ -174,13 +181,13 @@ function barChart(el, days) {
     s += `<rect x="${x0}" y="${top}" width="${w}" height="${h}" rx="2" fill="${v >= 0 ? "var(--s1)" : "var(--s2)"}" data-i="${i}"/>`;
     if (i % Math.ceil(d.length / 8) === 0) s += `<text x="${x0 + w / 2}" y="${H - 8}" text-anchor="middle">${x.date.slice(5)}</text>`; });
   s += "</svg>"; el.innerHTML = s;
-  el.querySelectorAll("rect").forEach(r => { r.addEventListener("mousemove", e => { const x = d[+r.dataset.i]; showTip(e, `<b>${x.date}</b><br>live ${usd(x.live_pnl)} on ${x.n_live} trades<br>V9 shadow ${usd(x.shadow_V9)} · V0 ${usd(x.shadow_V0)}<br>fill vs VWAP ${x.fill_vs_vwap_mean == null ? "—" : pct(x.fill_vs_vwap_mean * 100)}`); }); r.addEventListener("mouseleave", hideTip); });
+  el.querySelectorAll("rect").forEach(r => { r.addEventListener("mousemove", e => { const x = d[+r.dataset.i]; showTip(e, `<b>${x.date}</b><br>live ${usd(x.live_pnl)} on ${x.n_live} trades<br>fill vs VWAP ${x.fill_vs_vwap_mean == null ? "—" : pct(x.fill_vs_vwap_mean * 100)}`); }); r.addEventListener("mouseleave", hideTip); });
 }
 function lineChart(el, days) {
   const W = el.clientWidth || 600, H = 220, m = {t:12, r:10, b:28, l:52}; const d = days;
   if (!d.length) { el.innerHTML = '<div class="small">no days yet</div>'; return; }
-  const series = [["live", "live_pnl", "var(--s1)"], ["V9 shadow", "shadow_V9", "var(--s2)"], ["V0 shadow", "shadow_V0", "var(--s3)"]];
-  const cum = series.map(([n, k]) => { let c = 0; return d.map(x => (c += (x[k] || 0))); });
+  const series = [["short live", "live_pnl", "var(--s1)"], ["research $108/day", "_research", "var(--s2)"]];
+  const cum = series.map(([n, k]) => { let c = 0; return d.map(x => (c += (k === "_research" ? 108 : (x[k] || 0)))); });
   const all = cum.flat(); const lo = Math.min(0, ...all), hi = Math.max(0, ...all); const y = v => m.t + (hi - v) / ((hi - lo) || 1) * (H - m.t - m.b); const xs = i => m.l + (d.length === 1 ? 0 : i / (d.length - 1) * (W - m.l - m.r));
   let s = `<svg width="${W}" height="${H}">`; const ticks = 4;
   for (let i = 0; i <= ticks; i++) { const v = lo + (hi - lo) * i / ticks; s += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${m.l - 6}" y="${y(v) + 4}" text-anchor="end">${fmt(v)}</text>`; }
@@ -190,7 +197,7 @@ function lineChart(el, days) {
   s += `<rect x="${m.l}" y="${m.t}" width="${W - m.l - m.r}" height="${H - m.t - m.b}" fill="transparent" id="hover"/><line id="xh" x1="0" x2="0" y1="${m.t}" y2="${H - m.b}" stroke="var(--text2)" stroke-dasharray="3 3" style="display:none"/></svg>`;
   el.innerHTML = s; const hv = el.querySelector("#hover"), xh = el.querySelector("#xh");
   hv.addEventListener("mousemove", e => { const r = el.getBoundingClientRect(); const px = e.clientX - r.left; let i = Math.round((px - m.l) / ((W - m.l - m.r) / Math.max(1, d.length - 1))); i = Math.max(0, Math.min(d.length - 1, i)); xh.setAttribute("x1", xs(i)); xh.setAttribute("x2", xs(i)); xh.style.display = "";
-    showTip(e, `<b>${d[i].date}</b><br>` + series.map(([n, k], j) => `${n}: ${usd(cum[j][i])} (day ${usd(d[i][k])})`).join("<br>")); });
+    showTip(e, `<b>${d[i].date}</b><br>` + series.map(([n, k], j) => `${n}: ${usd(cum[j][i])} (day ${usd(k === "_research" ? 108 : d[i][k])})`).join("<br>")); });
   hv.addEventListener("mouseleave", () => { xh.style.display = "none"; hideTip(); });
 }
 function seriesChart(el, pts, fmtv) {
@@ -207,8 +214,12 @@ function seriesChart(el, pts, fmtv) {
   hv.addEventListener("mouseleave", () => { xh.style.display = "none"; hideTip(); });
 }
 function render(D) {
-  const cfg = D.config || {}, st = D.state || {}, bl = D.blotter || {}, cp = D.candidates || {}, T = D.totals || {};
-  $("#mode").textContent = cfg.mode || "?"; $("#mode").className = "mode " + (cfg.mode || ""); $("#cash").textContent = "cash $" + fmt(cfg.cash); $("#nlv").textContent = "NLV " + (D.nlv == null ? "—" : "$" + fmt(D.nlv)); $("#date").textContent = D.date;
+  const cfg = D.config || {}, st = D.state || {}, bl = D.blotter || {}, cp = D.candidates || {}, T = D.totals || {}; const LG = Object.assign({positions:[], signals:[], today:[], today_net:0, total:0, n:0, days:0}, D.long || {});
+  const LAUNCH = cfg.launch || "2026-12-29"; const DAYS = (D.days || []).filter(x => x.date >= LAUNCH); const LED = (D.ledger_tail || []).filter(x => x.date >= LAUNCH);
+  const T2 = {days: DAYS.length, live_pnl: DAYS.reduce((a, x) => a + (x.live_pnl || 0), 0), days_up: DAYS.filter(x => (x.live_pnl || 0) > 0).length, worst_day: DAYS.length ? Math.min(...DAYS.map(x => x.live_pnl || 0)) : null};
+  const fv = DAYS.map(x => x.fill_vs_vwap_mean).filter(v => v != null); T2.fill_vs_vwap_mean = fv.length ? fv.reduce((a, b) => a + b, 0) / fv.length * 100 : null; const fh = DAYS.map(x => x.fill_vs_vwap_hard).filter(v => v != null); T2.fill_vs_vwap_hard = fh.length ? fh.reduce((a, b) => a + b, 0) / fh.length * 100 : null;
+  const lgLong = LG.positions.filter(r => r.status === "long" || r.status === "flattening"); const lgOpen = lgLong.reduce((a, r) => a + (r.unreal_usd || 0), 0);
+  $("#mode").textContent = cfg.mode || "?"; $("#mode").className = "mode " + (cfg.mode || ""); $("#cash").textContent = "short $" + fmt(cfg.cash) + " · cap $" + fmt(cfg.cap_per_name); $("#lcash").textContent = "long $" + fmt(cfg.long_cash) + " · cap $" + fmt(cfg.long_cap_per_name) + (cfg.long_mode ? " · " + cfg.long_mode : " · no long_mode"); $("#nlv").textContent = "NLV " + (D.nlv == null ? "—" : "$" + fmt(D.nlv)); $("#date").textContent = D.date;
   let age = null; try { age = (Date.now() - new Date(String(D.generated_at).replace(" ", "T"))) / 60000; } catch (e) {}
   $("#gen").textContent = "updated " + D.generated_at + (age == null ? "" : ` (${age < 1 ? "<1" : Math.round(age)}m ago)`); $("#gen").className = "chip" + (age != null && age > 4 ? " stale" : "");
   document.querySelectorAll("#win span").forEach(el => el.className = parseInt(el.dataset.w, 10) === WIN ? "on" : "");
@@ -218,7 +229,8 @@ function render(D) {
     const sg = A.since || {}; const eq = (D.equity_today || []); const last = eq.length ? eq[eq.length - 1].v : null;
     $("#hero").innerHTML = `<div><div class="k">net liquidation</div><div class="big">$${fmt(A.net_liq)}</div><div class="small">cash $${fmt(A.cash)} · ${(A.positions || []).length} positions, $${fmt(A.gross)} gross · open P&amp;L <span class="${cls(A.unreal)}">${usd(A.unreal)}</span></div></div>` +
       `<div><div class="k">since go-live ${esc((sg.cutover || "").slice(5))}</div><div class="mid ${cls(sg.account_pnl)}">${usd(sg.account_pnl)} <span class="small">${sg.account_pnl_pct == null ? "" : pct(sg.account_pnl_pct)}</span></div><div class="small">NLV ${fmt(sg.baseline_nlv)} → ${fmt(A.net_liq)} · fills, fees, slippage, open marks</div></div>` +
-      `<div><div class="k">news book today</div><div class="mid ${cls(last)}">${usd(last)}</div><div class="small">realized ${usd(st.realized)} · open ${usd(st.unreal_usd)}</div></div>` +
+      `<div><div class="k">short book today</div><div class="mid ${cls(last)}">${usd(last)}</div><div class="small">realized ${usd(st.realized)} · open ${usd(st.unreal_usd)}</div></div>` +
+      `<div><div class="k">long A today</div><div class="mid ${cls(LG.today_net + lgOpen)}">${usd(LG.today_net + lgOpen)}</div><div class="small">closed ${usd(LG.today_net)} · open ${usd(lgOpen)} · ${lgLong.length} long</div></div>` +
       `<div><div class="k">stock engine</div><div class="mid ${cls(A.stock_realized)}">${usd(A.stock_realized)}</div><div class="small">${esc(A.stock_mode || "?")} · ${A.stock_open || 0} open</div></div>`;
     seriesChart($("#chart_nlv"), A.series_1d, v => "$" + fmt(v));
     table($("#port"), [{h:"symbol", f:r => `<b>${r.symbol}</b>`}, {h:"leg", f:r => `<span class="tag ${r.leg === "NEWS" ? "v9" : ""}">${esc(r.leg)}</span>`}, {h:"side", f:r => esc(r.side)}, {h:"shares", num:1, f:r => fmt(r.shares)}, {h:"avg", num:1, f:r => fmt(r.avg_cost, 3)}, {h:"mark", num:1, f:r => fmt(r.mkt_price, 3)}, {h:"value", num:1, f:r => "$" + fmt(r.value)}, {h:"unreal %", num:1, f:r => pct(r.unreal_pct), cls:r => cls(r.unreal_pct)}, {h:"unreal $", num:1, f:r => usd(r.unreal_usd), cls:r => cls(r.unreal_usd)}], A.positions, "no broker positions");
@@ -228,11 +240,12 @@ function render(D) {
     ["realized today", usd(st.realized), cls(st.realized), `${(bl.today || []).length} closed`],
     ["unrealized (open)", usd(st.unreal_usd), cls(st.unreal_usd), `${(st.positions || []).length} open · $${fmt(st.gross_open)} short`],
     ["orders today", fmt(st.n_orders), "", `${(st.pending || []).length} pending · borrow denied ${(st.borrow_denied || []).length}`],
-    ["candidates", cp.present ? `${cp.n_mag_line} / ${cp.n_v9}` : "—", "", cp.present ? `mag line / V9 · scored ${cp.n_down} of ${cp.n_haiku_down ?? "?"} Haiku-down` + (cp.coverage && Object.keys(cp.coverage).length ? " · not scored: " + Object.entries(cp.coverage).map(([k, v]) => `${v} ${k}`).join(", ") : "") + ` · ${cp.written}` : "waiting for 09:35"],
-    ["live since launch", usd(T.live_pnl), cls(T.live_pnl), `${T.days || 0} days · ${T.days_up || 0} up · worst ${usd(T.worst_day)}`],
-    ["V9 shadow", usd(T.shadow_V9), cls(T.shadow_V9), `V0 ${usd(T.shadow_V0)} · V4 ${usd(T.shadow_V4)} · V8 ${usd(T.shadow_V8)}`],
-    ["fill vs VWAP", T.fill_vs_vwap_mean == null ? "—" : pct(T.fill_vs_vwap_mean, 2), cls(T.fill_vs_vwap_mean), `hard-fill names ${T.fill_vs_vwap_hard == null ? "—" : pct(T.fill_vs_vwap_hard, 2)} · − = worse`],
-    ["guards", st.halt ? "HALTED" : "armed", st.halt ? "neg" : "", `kill −$${fmt((cfg.cash || 0) * (cfg.kill_frac || 0))} · stop +${Math.round((cfg.catastrophe_stop || 0) * 100)}%` + (st.halt_file ? " · HALT.txt" : "")],
+    ["candidates", cp.present ? `${cp.n_v9} / ${cp.n_down}` : "—", "", cp.present ? `orders / two-of-three signals · ${cp.written}` : "waiting for 09:35"],
+    ["long A", cp.present || LG.present ? `${lgLong.length} / ${LG.signals.length}` : "—", "", LG.present ? `long / signals · ${LG.done ? "day done" : "running"} · ${LG.mode || ""}` : (LG.signals.length ? `${LG.signals.length} signals, engine not started` : "no beat-and-raise signal yet")],
+    ["short since launch", usd(T2.live_pnl), cls(T2.live_pnl), `${T2.days} days · ${T2.days_up} up · worst ${usd(T2.worst_day)} · from ${LAUNCH.slice(5)}`],
+    ["long A since launch", usd(LG.total), cls(LG.total), `${LG.n} round trips · ${LG.days} days`],
+    ["fill vs VWAP", T2.fill_vs_vwap_mean == null ? "—" : pct(T2.fill_vs_vwap_mean, 2), cls(T2.fill_vs_vwap_mean), `thin names ${T2.fill_vs_vwap_hard == null ? "—" : pct(T2.fill_vs_vwap_hard, 2)} · − = worse`],
+    ["guards", st.halt ? "HALTED" : "armed", st.halt ? "neg" : "", `${(cfg.kill_frac || 0) >= 1 ? "kill switch off (alert only)" : "kill −$" + fmt((cfg.cash || 0) * (cfg.kill_frac || 0))} · short +${Math.round((cfg.catastrophe_stop || 0) * 100)}% · long −20%` + (cfg.exclude_mechanics ? " · exclusion on" : "") + (st.halt_file ? " · HALT.txt" : "")],
   ];
   $("#tiles").innerHTML = tiles.map(([k, v, c, s]) => `<div class="tile"><div class="k">${k}</div><div class="v ${c}">${v}</div><div class="s">${s}</div></div>`).join("");
   table($("#book"), [
@@ -242,23 +255,31 @@ function render(D) {
     {h:"mag", num:1, f:r => fmt(r.mag, 2)}, {h:"group", f:r => esc((r.range_group || "").slice(0, 1))}], st.positions, st.present ? "flat" : "no engine state today");
   $("#pending").textContent = (st.pending || []).length ? "pending entries: " + st.pending.map(p => `${p.symbol} ${p.filled_sh || 0}/${p.want_sh || "?"} @ ${p.limit ?? "—"}`).join(", ") : "";
   table($("#blot"), [{h:"symbol", f:r => `<b>${r.symbol}</b>`}, {h:"size", num:1, f:r => "$" + fmt(r.size_usd)}, {h:"entry", num:1, f:r => fmt(r.entry_px, 3)}, {h:"exit", num:1, f:r => fmt(r.exit_px, 3)}, {h:"kind", f:r => esc(r.exit_kind)}, {h:"ret", num:1, f:r => pct(r.ret_pct), cls:r => cls(r.ret_pct)}, {h:"P&L", num:1, f:r => usd(r.pnl_usd), cls:r => cls(r.pnl_usd)}], bl.today, "no closed trades yet today");
+  const lgRows = LG.positions.length ? LG.positions : LG.signals.map(r => ({symbol: r.symbol, status: "signal", shares: r.shares, limit: null, buy_px: null, mark: r.pm_last, headline: r.headline}));
+  table($("#longbook"), [
+    {h:"symbol", f:r => `<b>${r.symbol}</b>`}, {h:"status", f:r => `<span class="tag ${r.status === "long" ? "v9" : (r.status === "unfilled" ? "no" : "")}">${esc(r.status)}</span>${r.moc ? '<span class="tag">MOC on book</span>' : ""}`},
+    {h:"shares", num:1, f:r => fmt(r.shares)}, {h:"LOO limit", num:1, f:r => fmt(r.limit, 2)}, {h:"entry", num:1, f:r => fmt(r.buy_px, 3)}, {h:"mark / exit", num:1, f:r => fmt(r.mark, 3)},
+    {h:"P&L %", num:1, f:r => pct(r.unreal_pct), cls:r => cls(r.unreal_pct)}, {h:"P&L $", num:1, f:r => usd(r.unreal_usd), cls:r => cls(r.unreal_usd)}, {h:"exit", f:r => esc(r.exit_kind || "")}, {h:"news", f:r => esc(r.headline)}],
+    lgRows, LG.present ? "no beat-and-raise signal today" : "the long engine starts 09:21 (pre-reads 09:05 / 09:19)");
+  $("#longnote").textContent = LG.error ? "long panel error: " + LG.error : (LG.today.length ? "closed today: " + LG.today.map(r => `${r.symbol} ${usd(r.net)} (${r.exit_kind})`).join(", ") : "");
+  const skips = {}; (cp.rows || []).forEach(r => { if (!r.V9) skips[r.why_triggered || "skipped"] = (skips[r.why_triggered || "skipped"] || 0) + 1; });
+  $("#candchips").innerHTML = (cp.present ? [`<span class="tag v9">orders <b>${cp.n_v9}</b></span>`] : []).concat(Object.entries(skips).map(([k, v]) => `<span class="tag">${esc(k)} <b>${v}</b></span>`)).join("");
   table($("#cands"), [
-    {h:"symbol", f:r => `<b>${r.symbol}</b><br><span class="small">${esc(r.cap_bucket)} · ${esc(r.sector)}</span>`},
-    {h:"lines", f:r => (r.V9 ? '<span class="tag v9">V9</span>' : "") + (r.mag_line ? '<span class="tag">mag</span>' : "") + (r.dir_line ? '<span class="tag">dir</span>' : "") + (r.hard_fill ? '<span class="tag hard">hard</span>' : "") + (r.health_care ? '<span class="tag">HC ½</span>' : "") + (r.product_partnership ? '<span class="tag">P/P ½</span>' : "")},
-    {h:"px", num:1, f:r => fmt(r.prev_close, 2)}, {h:"gap", num:1, f:r => pct((r.gap_at_open || 0) * 100, 1)}, {h:"→09:34", num:1, f:r => pct((r.open_to_0935 || 0) * 100, 1)}, {h:"r5z", num:1, f:r => fmt(r.range5_z, 1)},
-    {h:"mag", num:1, f:r => fmt(r.mag, 2)}, {h:"dir", num:1, f:r => fmt(r.dir, 2)}, {h:"conv", num:1, f:r => fmt(r.llm_down_conv)}, {h:"group", f:r => esc((r.range_group || "").slice(0, 1))},
-    {h:"live $", num:1, f:r => fmt(r.size_live)}, {h:"V0", num:1, f:r => fmt(r.size_V0)}, {h:"V4", num:1, f:r => fmt(r.size_V4)}, {h:"V8", num:1, f:r => fmt(r.size_V8)},
+    {h:"symbol", f:r => `<b>${r.symbol}</b><br><span class="small">${esc(r.cap_bucket)}</span>`},
+    {h:"decision", f:r => r.V9 ? '<span class="tag v9">ORDER</span>' + (r.hard_fill ? '<span class="tag hard">thin</span>' : "") + (r.ssr ? '<span class="tag">SSR</span>' : "") : `<span class="small">${esc(r.why_triggered)}</span>`},
+    {h:"votes", num:1, f:r => fmt(r.llm_down_conv) + "/3"}, {h:"prev", num:1, f:r => fmt(r.prev_close, 2)}, {h:"gap", num:1, f:r => pct((r.gap_at_open || 0) * 100, 1)}, {h:"→09:35", num:1, f:r => pct((r.open_to_0935 || 0) * 100, 1)},
+    {h:"size $", num:1, f:r => r.V9 ? fmt(r.size_live) : "—"},
     {h:"short check", f:r => `<span class="tag ${String(r.whatif).startsWith("no_short") ? "no" : ""}">${esc(r.whatif)}</span>`},
-    {h:"news", f:r => `${esc(r.headline)}<br><span class="small">${esc(r.reason)}</span>`}], cp.rows, cp.present ? "no mag-line or dir-line names today" : "waiting for the 09:35 job");
-  barChart($("#chart_daily"), winDays(D.days)); lineChart($("#chart_cum"), winDays(D.days));
-  table($("#days"), [{h:"date", f:r => r.date}, {h:"cands", num:1, f:r => fmt(r.n_candidates)}, {h:"V9", num:1, f:r => fmt(r.n_V9)}, {h:"orders", num:1, f:r => fmt(r.n_orders)}, {h:"live n", num:1, f:r => fmt(r.n_live)}, {h:"unfilled", num:1, f:r => fmt(r.unfilled)}, {h:"live P&L", num:1, f:r => usd(r.live_pnl), cls:r => cls(r.live_pnl)}, {h:"V9 shadow", num:1, f:r => usd(r.shadow_V9), cls:r => cls(r.shadow_V9)}, {h:"V0", num:1, f:r => usd(r.shadow_V0), cls:r => cls(r.shadow_V0)}, {h:"fill vs VWAP", num:1, f:r => r.fill_vs_vwap_mean == null ? "—" : pct(r.fill_vs_vwap_mean * 100), cls:r => cls(r.fill_vs_vwap_mean)}], winDays(D.days).slice().reverse(), "no reconciled days yet");
+    {h:"news", f:r => `${esc(r.headline)}<br><span class="small">${esc(r.reason)}</span>`}], (cp.rows || []).slice().sort((a, b) => (b.V9 ? 1 : 0) - (a.V9 ? 1 : 0)), cp.present ? "no two-of-three signals today" : "waiting for the 09:35 job");
+  barChart($("#chart_daily"), winDays(DAYS)); lineChart($("#chart_cum"), winDays(DAYS));
+  table($("#days"), [{h:"date", f:r => r.date}, {h:"signals", num:1, f:r => fmt(r.n_candidates)}, {h:"orders", num:1, f:r => fmt(r.n_orders)}, {h:"live n", num:1, f:r => fmt(r.n_live)}, {h:"unfilled", num:1, f:r => fmt(r.unfilled)}, {h:"live P&L", num:1, f:r => usd(r.live_pnl), cls:r => cls(r.live_pnl)}, {h:"fill vs VWAP", num:1, f:r => r.fill_vs_vwap_mean == null ? "—" : pct(r.fill_vs_vwap_mean * 100), cls:r => cls(r.fill_vs_vwap_mean)}], winDays(DAYS).slice().reverse(), "no reconciled days yet (the first comes after Monday's 16:30 reconcile)");
   const dc = D.decision_counts || {}; $("#decchips").innerHTML = Object.keys(dc).map(k => `<span class="tag ${/FILL|CANDIDATE/.test(k) ? "v9" : (/FAIL|DENIED|WARN/.test(k) ? "no" : "")}">${esc(k)} <b>${dc[k]}</b></span>`).join("");
   table($("#kinds"), [{h:"exit kind", f:r => esc(r.k)}, {h:"n", num:1, f:r => fmt(r.n)}, {h:"avg ret", num:1, f:r => pct(r.avg_ret), cls:r => cls(r.avg_ret)}, {h:"$", num:1, f:r => usd(r.usd), cls:r => cls(r.usd)}], Object.entries(bl.by_kind || {}).map(([k, v]) => ({k, ...v})), "no closed trades yet");
   table($("#dec"), [{h:"time", f:r => esc(String(r.logged).slice(11))}, {h:"kind", f:r => esc(r.kind)}, {h:"symbol", f:r => esc(r.symbol)}, {h:"note", f:r => esc(r.note)}], D.decisions_tail, "no decisions yet today");
   $("#console").textContent = (D.console_tail || []).join("\n") || "—"; $("#sched").textContent = (D.scheduler_tail || []).join("\n") || "—";
-  table($("#ledger"), [{h:"date", f:r => r.date}, {h:"symbol", f:r => `<b>${r.symbol}</b>`}, {h:"cap", f:r => esc(r.cap_bucket)}, {h:"lines", f:r => (r.V9 ? '<span class="tag v9">V9</span>' : "") + (r.mag_line ? '<span class="tag">mag</span>' : "") + (r.hard_fill ? '<span class="tag hard">hard</span>' : "")}, {h:"check", f:r => esc(r.whatif)}, {h:"live $", num:1, f:r => fmt(r.size_live)},
+  table($("#ledger"), [{h:"date", f:r => r.date}, {h:"symbol", f:r => `<b>${r.symbol}</b>`}, {h:"cap", f:r => esc(r.cap_bucket)}, {h:"check", f:r => esc(r.whatif)}, {h:"live $", num:1, f:r => fmt(r.size_live)},
     {h:"entry", num:1, f:r => fmt(r.live_entry_px, 3)}, {h:"VWAP", num:1, f:r => fmt(r.entry_0936_vwap, 3)}, {h:"fill vs", num:1, f:r => r.live_fill_vs_vwap == null ? "—" : pct(r.live_fill_vs_vwap * 100), cls:r => cls(r.live_fill_vs_vwap)}, {h:"exit", num:1, f:r => fmt(r.live_exit_px, 3)}, {h:"exit VWAP", num:1, f:r => fmt(r.exit_1545_vwap, 3)},
-    {h:"live ret", num:1, f:r => pct(r.live_ret_pct), cls:r => cls(r.live_ret_pct)}, {h:"live P&L", num:1, f:r => usd(r.live_pnl), cls:r => cls(r.live_pnl)}, {h:"research net", num:1, f:r => r.short_net_after_cost == null ? "—" : pct(r.short_net_after_cost * 100), cls:r => cls(r.short_net_after_cost)}], D.ledger_tail, "no ledger rows yet");
+    {h:"live ret", num:1, f:r => pct(r.live_ret_pct), cls:r => cls(r.live_ret_pct)}, {h:"live P&L", num:1, f:r => usd(r.live_pnl), cls:r => cls(r.live_pnl)}, {h:"research net", num:1, f:r => r.short_net_after_cost == null ? "—" : pct(r.short_net_after_cost * 100), cls:r => cls(r.short_net_after_cost)}], LED, "no ledger rows yet");
 }
 const RAW_URL = "https://raw.githubusercontent.com/rknox99/money-printer/main/news_dashboard_data.json";   // fresher than GitHub Pages' cache; falls back to the local .js twin (file:// or Pages)
 function fetchT(url, ms) { const ac = new AbortController(); const t = setTimeout(() => ac.abort(), ms); return fetch(url, { cache: "no-store", signal: ac.signal }).finally(() => clearTimeout(t)); }
