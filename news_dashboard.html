@@ -215,7 +215,7 @@ function seriesChart(el, pts, fmtv) {
 }
 function render(D) {
   const cfg = D.config || {}, st = D.state || {}, bl = D.blotter || {}, cp = D.candidates || {}, T = D.totals || {}; const LG = Object.assign({positions:[], signals:[], today:[], today_net:0, total:0, n:0, days:0}, D.long || {});
-  const LAUNCH = cfg.launch || "2026-12-29"; const DAYS = (D.days || []).filter(x => x.date >= LAUNCH); const LED = (D.ledger_tail || []).filter(x => x.date >= LAUNCH);
+  const LAUNCH = cfg.launch || "2026-12-28"; const DAYS = (D.days || []).filter(x => x.date >= LAUNCH); const LED = (D.ledger_tail || []).filter(x => x.date >= LAUNCH);
   const T2 = {days: DAYS.length, live_pnl: DAYS.reduce((a, x) => a + (x.live_pnl || 0), 0), days_up: DAYS.filter(x => (x.live_pnl || 0) > 0).length, worst_day: DAYS.length ? Math.min(...DAYS.map(x => x.live_pnl || 0)) : null};
   const fv = DAYS.map(x => x.fill_vs_vwap_mean).filter(v => v != null); T2.fill_vs_vwap_mean = fv.length ? fv.reduce((a, b) => a + b, 0) / fv.length * 100 : null; const fh = DAYS.map(x => x.fill_vs_vwap_hard).filter(v => v != null); T2.fill_vs_vwap_hard = fh.length ? fh.reduce((a, b) => a + b, 0) / fh.length * 100 : null;
   const lgLong = LG.positions.filter(r => r.status === "long" || r.status === "flattening"); const lgOpen = lgLong.reduce((a, r) => a + (r.unreal_usd || 0), 0);
