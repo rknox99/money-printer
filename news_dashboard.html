@@ -243,7 +243,7 @@ function render(D) {
   const tiles = [
     ["realized today", usd(st.realized), cls(st.realized), `${(bl.today || []).length} closed`],
     ["unrealized (open)", usd(st.unreal_usd), cls(st.unreal_usd), `${(st.positions || []).length} open · $${fmt(st.gross_open)} short`],
-    ["orders today", fmt(st.n_orders), "", `${(st.pending || []).length} pending · borrow denied ${(st.borrow_denied || []).length}`],
+    ["orders today", fmt(st.n_orders), "", `${(bl.today || []).length + (st.positions || []).length} filled · ${Math.max(0, (st.n_orders || 0) - (bl.today || []).length - (st.positions || []).length - (st.pending || []).length)} unfilled · ${(st.pending || []).length} working · borrow denied ${(st.borrow_denied || []).length}`],
     ["candidates", cp.present ? `${cp.n_v9} / ${cp.n_down}` : "—", "", cp.present ? `orders / two-of-three signals · ${cp.written}` : "waiting for 09:35"],
     ["long A", cp.present || LG.present ? `${lgLong.length} / ${LG.signals.length}` : "—", "", LG.present ? `long / signals · ${LG.done ? "day done" : "running"} · ${LG.mode || ""}` : (LG.signals.length ? `${LG.signals.length} signals, engine not started` : "no beat-and-raise signal yet")],
     ["short since launch", usd(T2.live_pnl), cls(T2.live_pnl), `${T2.days} days · ${T2.days_up} up · worst ${usd(T2.worst_day)} · from ${LAUNCH.slice(5)}`],
