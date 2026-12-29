@@ -81,17 +81,23 @@
     <h2>Account</h2>
     <div class="hero" id="hero"></div>
   </section>
-  <section class="span6">
-    <h2>Account value today ($)</h2>
-    <div id="chart_nlv"></div>
-  </section>
-  <section class="span6">
+  <section>
     <h2>Short book today: realized + open ($)</h2>
     <div id="chart_eq"></div>
   </section>
   <section>
+    <h2>Execution since launch — cost per trade by tier (bps of notional; slip: − = we sold lower / covered higher than the reference)</h2>
+    <div class="wrap"><table id="slip_tier"></table></div>
+    <div class="wrap" style="margin-top:8px"><table id="slip_price"></table></div>
+  </section>
+  <section>
     <h2>Today</h2>
     <div class="tiles" id="tiles"></div>
+  </section>
+  <section>
+    <h2>Execution today — every fill against the minute bars (after-entry drift: + = the price came back up after we sold; after-exit: − = it kept falling after we covered)</h2>
+    <div class="wrap"><table id="slip_today"></table></div>
+    <div class="wrap" style="margin-top:8px"><table id="slip_unfilled"></table></div>
   </section>
   <section class="span6">
     <h2>Short book (live marks from the stream)</h2>
@@ -219,7 +225,7 @@ function render(D) {
   const T2 = {days: DAYS.length, live_pnl: DAYS.reduce((a, x) => a + (x.live_pnl || 0), 0), days_up: DAYS.filter(x => (x.live_pnl || 0) > 0).length, worst_day: DAYS.length ? Math.min(...DAYS.map(x => x.live_pnl || 0)) : null};
   const fv = DAYS.map(x => x.fill_vs_vwap_mean).filter(v => v != null); T2.fill_vs_vwap_mean = fv.length ? fv.reduce((a, b) => a + b, 0) / fv.length * 100 : null; const fh = DAYS.map(x => x.fill_vs_vwap_hard).filter(v => v != null); T2.fill_vs_vwap_hard = fh.length ? fh.reduce((a, b) => a + b, 0) / fh.length * 100 : null;
   const lgLong = LG.positions.filter(r => r.status === "long" || r.status === "flattening"); const lgOpen = lgLong.reduce((a, r) => a + (r.unreal_usd || 0), 0);
-  $("#mode").textContent = cfg.mode || "?"; $("#mode").className = "mode " + (cfg.mode || ""); $("#cash").textContent = "short $" + fmt(cfg.cash) + " · cap $" + fmt(cfg.cap_per_name); $("#lcash").textContent = "long $" + fmt(cfg.long_cash) + " · cap $" + fmt(cfg.long_cap_per_name) + (cfg.long_mode ? " · " + cfg.long_mode : " · no long_mode"); $("#nlv").textContent = "NLV " + (D.nlv == null ? "—" : "$" + fmt(D.nlv)); $("#date").textContent = D.date;
+  $("#mode").textContent = cfg.mode || "?"; $("#mode").className = "mode " + (cfg.mode || ""); $("#cash").textContent = "short $" + fmt(cfg.cash) + " · cap $" + fmt(cfg.cap_per_name); $("#lcash").textContent = (cfg.pool ? "pool ON ×" + (cfg.pool_overlap_mult || 2) + " · " : "pool off · ") + "long $" + fmt(cfg.long_cash) + " · cap $" + fmt(cfg.long_cap_per_name) + (cfg.long_mode ? " · " + cfg.long_mode : " · no long_mode"); $("#nlv").textContent = "NLV " + (D.nlv == null ? "—" : "$" + fmt(D.nlv)); $("#date").textContent = D.date;
   let age = null; try { age = (Date.now() - new Date(String(D.generated_at).replace(" ", "T"))) / 60000; } catch (e) {}
   $("#gen").textContent = "updated " + D.generated_at + (age == null ? "" : ` (${age < 1 ? "<1" : Math.round(age)}m ago)`); $("#gen").className = "chip" + (age != null && age > 4 ? " stale" : "");
   document.querySelectorAll("#win span").forEach(el => el.className = parseInt(el.dataset.w, 10) === WIN ? "on" : "");
@@ -228,13 +234,11 @@ function render(D) {
   if (A) {
     const sg = A.since || {}; const eq = (D.equity_today || []); const last = eq.length ? eq[eq.length - 1].v : null;
     $("#hero").innerHTML = `<div><div class="k">net liquidation</div><div class="big">$${fmt(A.net_liq)}</div><div class="small">cash $${fmt(A.cash)} · ${(A.positions || []).length} positions, $${fmt(A.gross)} gross · open P&amp;L <span class="${cls(A.unreal)}">${usd(A.unreal)}</span></div></div>` +
-      `<div><div class="k">since go-live ${esc((sg.cutover || "").slice(5))}</div><div class="mid ${cls(sg.account_pnl)}">${usd(sg.account_pnl)} <span class="small">${sg.account_pnl_pct == null ? "" : pct(sg.account_pnl_pct)}</span></div><div class="small">NLV ${fmt(sg.baseline_nlv)} → ${fmt(A.net_liq)} · fills, fees, slippage, open marks</div></div>` +
       `<div><div class="k">short book today</div><div class="mid ${cls(last)}">${usd(last)}</div><div class="small">realized ${usd(st.realized)} · open ${usd(st.unreal_usd)}</div></div>` +
       `<div><div class="k">long A today</div><div class="mid ${cls(LG.today_net + lgOpen)}">${usd(LG.today_net + lgOpen)}</div><div class="small">closed ${usd(LG.today_net)} · open ${usd(lgOpen)} · ${lgLong.length} long</div></div>` +
-      `<div><div class="k">stock engine</div><div class="mid ${cls(A.stock_realized)}">${usd(A.stock_realized)}</div><div class="small">${esc(A.stock_mode || "?")} · ${A.stock_open || 0} open</div></div>`;
-    seriesChart($("#chart_nlv"), A.series_1d, v => "$" + fmt(v));
+      ``;
     table($("#port"), [{h:"symbol", f:r => `<b>${r.symbol}</b>`}, {h:"leg", f:r => `<span class="tag ${r.leg === "NEWS" ? "v9" : ""}">${esc(r.leg)}</span>`}, {h:"side", f:r => esc(r.side)}, {h:"shares", num:1, f:r => fmt(r.shares)}, {h:"avg", num:1, f:r => fmt(r.avg_cost, 3)}, {h:"mark", num:1, f:r => fmt(r.mkt_price, 3)}, {h:"value", num:1, f:r => "$" + fmt(r.value)}, {h:"unreal %", num:1, f:r => pct(r.unreal_pct), cls:r => cls(r.unreal_pct)}, {h:"unreal $", num:1, f:r => usd(r.unreal_usd), cls:r => cls(r.unreal_usd)}], A.positions, "no broker positions");
-  } else { $("#hero").innerHTML = '<div class="small">account data arrives from the combined writer (dashboard_writer.py)</div>'; $("#chart_nlv").innerHTML = ""; table($("#port"), [], [], "—"); }
+  } else { $("#hero").innerHTML = '<div class="small">account data arrives from the combined writer (dashboard_writer.py)</div>'; table($("#port"), [], [], "—"); }
   seriesChart($("#chart_eq"), D.equity_today || [], v => usd(v));
   const tiles = [
     ["realized today", usd(st.realized), cls(st.realized), `${(bl.today || []).length} closed`],
@@ -271,6 +275,18 @@ function render(D) {
     {h:"size $", num:1, f:r => r.V9 ? fmt(r.size_live) : "—"},
     {h:"short check", f:r => `<span class="tag ${String(r.whatif).startsWith("no_short") ? "no" : ""}">${esc(r.whatif)}</span>`},
     {h:"news", f:r => `${esc(r.headline)}<br><span class="small">${esc(r.reason)}</span>`}], (cp.rows || []).slice().sort((a, b) => (b.V9 ? 1 : 0) - (a.V9 ? 1 : 0)), cp.present ? "no two-of-three signals today" : "waiting for the 09:35 job");
+  const SL = D.slippage || {}; const bps = v => v == null ? "—" : (v > 0 ? "+" : "") + fmt(v, 0); const pc = v => v == null ? "—" : pct(v, 2);
+  table($("#slip_today"), [{h:"symbol", f:r => `<b>${r.symbol}</b><br><span class="small">${esc(r.tier)} · ${esc(r.price_bucket)} · $vol ${esc(r.dv_bucket)}</span>`}, {h:"ref 09:35", num:1, f:r => fmt(r.ref_px, 3)}, {h:"limit", num:1, f:r => fmt(r.limit_first, 3)}, {h:"entry", num:1, f:r => fmt(r.entry_px, 3) + ` <span class="small">${esc(r.entry_ts)}</span>`},
+    {h:"slip vs ref", num:1, f:r => bps(r.entry_slip_bps) + " bps", cls:r => cls(r.entry_slip_bps)}, {h:"vs 09:36 VWAP", num:1, f:r => bps(r.entry_vs_0936vwap_bps), cls:r => cls(r.entry_vs_0936vwap_bps)},
+    {h:"+5m", num:1, f:r => pc(r.after_entry_5m == null ? null : r.after_entry_5m * 100), cls:r => cls(-(r.after_entry_5m || 0))}, {h:"+15m", num:1, f:r => pc(r.after_entry_15m == null ? null : r.after_entry_15m * 100), cls:r => cls(-(r.after_entry_15m || 0))}, {h:"+30m", num:1, f:r => pc(r.after_entry_30m == null ? null : r.after_entry_30m * 100), cls:r => cls(-(r.after_entry_30m || 0))},
+    {h:"exit", num:1, f:r => fmt(r.exit_px, 3) + ` <span class="small">${esc(r.exit_kind || "")}</span>`}, {h:"exit slip", num:1, f:r => bps(r.exit_slip_bps) + " bps", cls:r => cls(-(r.exit_slip_bps || 0))}, {h:"after exit +5m", num:1, f:r => pc(r.after_exit_5m == null ? null : r.after_exit_5m * 100), cls:r => cls(r.after_exit_5m)},
+    {h:"commission", num:1, f:r => "$" + fmt(r.commission_usd, 2) + ` <span class="small">${bps(r.commission_bps)} bps</span>`}, {h:"total cost", num:1, f:r => bps(r.total_cost_bps) + " bps", cls:r => cls(-(r.total_cost_bps || 0))}, {h:"net P&L", num:1, f:r => usd(r.net_pnl), cls:r => cls(r.net_pnl)}], SL.today, "no fills scored yet today (16:45 job)");
+  table($("#slip_unfilled"), [{h:"unfilled", f:r => `<b>${r.symbol}</b> <span class="small">${esc(r.tier)}</span>`}, {h:"ref", num:1, f:r => fmt(r.ref_px, 3)}, {h:"limit first → last", num:1, f:r => fmt(r.limit_first, 3) + " → " + fmt(r.limit_last, 3)}, {h:"limit vs ref", num:1, f:r => bps(r.limit_vs_ref_bps) + " bps"},
+    {h:"09:45 vs ref", num:1, f:r => pc(r.p0945_vs_ref == null ? null : r.p0945_vs_ref * 100)}, {h:"10:00", num:1, f:r => pc(r.p1000_vs_ref == null ? null : r.p1000_vs_ref * 100)}, {h:"10:30", num:1, f:r => pc(r.p1030_vs_ref == null ? null : r.p1030_vs_ref * 100)}, {h:"11:00", num:1, f:r => pc(r.p1100_vs_ref == null ? null : r.p1100_vs_ref * 100)},
+    {h:"missed ref→15:45", num:1, f:r => pc(r.missed_ret_ref_to_1545 == null ? null : r.missed_ret_ref_to_1545 * 100), cls:r => cls(r.missed_ret_ref_to_1545)}, {h:"note", f:r => esc(r.note)}], SL.unfilled_today, "no unfilled orders today");
+  const aggCols = [{h:"group", f:r => `<b>${esc(r.group)}</b>`}, {h:"fills", num:1, f:r => fmt(r.n)}, {h:"unfilled", num:1, f:r => fmt(r.unfilled)}, {h:"fill rate", num:1, f:r => fmt(r.fill_rate, 0) + "%"}, {h:"entry slip med", num:1, f:r => bps(r.entry_slip_med), cls:r => cls(r.entry_slip_med)}, {h:"+5m", num:1, f:r => pc(r.after5), cls:r => cls(-(r.after5 || 0))}, {h:"+15m", num:1, f:r => pc(r.after15), cls:r => cls(-(r.after15 || 0))}, {h:"+30m", num:1, f:r => pc(r.after30), cls:r => cls(-(r.after30 || 0))},
+    {h:"exit slip med", num:1, f:r => bps(r.exit_slip_med), cls:r => cls(-(r.exit_slip_med || 0))}, {h:"after exit +5m", num:1, f:r => pc(r.after_exit5), cls:r => cls(r.after_exit5)}, {h:"commission", num:1, f:r => bps(r.comm_bps)}, {h:"total cost", num:1, f:r => bps(r.cost_bps), cls:r => cls(-(r.cost_bps || 0))}, {h:"net $", num:1, f:r => usd(r.net), cls:r => cls(r.net)}, {h:"avg/trade", num:1, f:r => usd(r.avg_net), cls:r => cls(r.avg_net)}];
+  table($("#slip_tier"), aggCols, SL.by_tier, `no scored fills since ${LAUNCH}`); table($("#slip_price"), aggCols, SL.by_price, "");
   barChart($("#chart_daily"), winDays(DAYS)); lineChart($("#chart_cum"), winDays(DAYS));
   table($("#days"), [{h:"date", f:r => r.date}, {h:"signals", num:1, f:r => fmt(r.n_candidates)}, {h:"orders", num:1, f:r => fmt(r.n_orders)}, {h:"live n", num:1, f:r => fmt(r.n_live)}, {h:"unfilled", num:1, f:r => fmt(r.unfilled)}, {h:"live P&L", num:1, f:r => usd(r.live_pnl), cls:r => cls(r.live_pnl)}, {h:"fill vs VWAP", num:1, f:r => r.fill_vs_vwap_mean == null ? "—" : pct(r.fill_vs_vwap_mean * 100), cls:r => cls(r.fill_vs_vwap_mean)}], winDays(DAYS).slice().reverse(), "no reconciled days yet (the first comes after Monday's 16:30 reconcile)");
   const dc = D.decision_counts || {}; $("#decchips").innerHTML = Object.keys(dc).map(k => `<span class="tag ${/FILL|CANDIDATE/.test(k) ? "v9" : (/FAIL|DENIED|WARN/.test(k) ? "no" : "")}">${esc(k)} <b>${dc[k]}</b></span>`).join("");
